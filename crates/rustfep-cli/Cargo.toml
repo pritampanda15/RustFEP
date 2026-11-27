@@ -3,6 +3,8 @@ name = "rustfep-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
 description = "Blazing-fast CLI and closed-loop HPC controller for alchemical FEP calculations"
 
 [[bin]]
