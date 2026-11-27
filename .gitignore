@@ -1,0 +1,39 @@
+# Rust build outputs
+/target/
+crates/*/target/
+crates/rustfep-wasm/web/pkg/
+crates/rustfep-py/target/
+**/*.rs.bk
+
+# Local Python / Conda / GROMACS environments
+.venv/
+.venv-xcheck/
+.gmx-mpi/
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Multi-GB local simulation trajectories & run trees
+results/
+*.tpr
+*.edr
+*.trr
+*.xtc
+*.cpt
+mdout.mdp
+**/#*#
+nohup.out
+logs/
+
+# Local editor / OS / agent metadata & local legacy archive
+.DS_Store
+**/.DS_Store
+.agents/
+.claude/
+.rederive/
+skills-lock.json
+archive/

@@ -1,0 +1,17 @@
+[package]
+name = "rustfep-py"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "PyO3 Python bindings for RustFEP — drop-in accelerator for alchemlyb / OpenFE / PANDAFEP"
+
+[lib]
+name = "rustfep"
+crate-type = ["cdylib"]
+
+[dependencies]
+rustfep-core = { path = "../rustfep-core" }
+pyo3 = { version = "0.23", features = ["extension-module"] }
+memmap2 = "0.9"
+rayon = "1.10"
+serde_json = "1"

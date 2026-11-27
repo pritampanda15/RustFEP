@@ -1,0 +1,19 @@
+[package]
+name = "rustfep-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Blazing-fast CLI and closed-loop HPC controller for alchemical FEP calculations"
+
+[[bin]]
+name = "rustfep"
+path = "src/main.rs"
+
+[dependencies]
+rustfep-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+memmap2.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true

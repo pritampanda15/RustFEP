@@ -1,0 +1,37 @@
+name: RustFEP CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-native:
+    name: Build & Test (Native)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace unit tests
+        run: cargo test --workspace --verbose
+      - name: Build release CLI binary
+        run: cargo build --release --workspace
+      - name: Smoke test CLI help
+        run: ./target/release/rustfep --help
+
+  check-wasm:
+    name: Check WASM Core Compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify rustfep-core compiles for wasm32
+        run: cargo check -p rustfep-core --no-default-features --target wasm32-unknown-unknown
