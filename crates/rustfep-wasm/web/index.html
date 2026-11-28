@@ -3,33 +3,104 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RustFEP — Browser WASM FEP Analyzer</title>
+<title>RustFEP — Browser WebAssembly Dashboard</title>
 <style>
-  body { margin: 0; padding: 32px; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f1f5f9; }
-  .wrap { max-width: 1080px; margin: 0 auto; }
-  h1 { margin: 0 0 8px; }
-  .sub { color: #94a3b8; margin-bottom: 24px; }
-  #dropzone { border: 2px dashed #38bdf8; border-radius: 14px; padding: 48px 24px; text-align: center;
-    background: #1e293b; cursor: pointer; transition: 0.15s; }
-  #dropzone.drag { background: #0c4a6e; border-color: #7dd3fc; }
-  .controls { display: flex; gap: 16px; align-items: center; margin: 16px 0 24px; flex-wrap: wrap; }
-  button { background: #38bdf8; color: #0f172a; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
-  iframe { width: 100%; height: 1100px; border: 1px solid #334155; border-radius: 12px; background: #0f172a; }
-  #status { color: #38bdf8; font-size: 0.92rem; }
+  :root {
+    --bg: #F5F5F7;
+    --surface: #FFFFFF;
+    --ink: #1D1D1F;
+    --ink-secondary: #6E6E73;
+    --ink-tertiary: #86868B;
+    --blue: #0071E3;
+    --blue-soft: rgba(0, 113, 227, 0.08);
+    --border: rgba(0, 0, 0, 0.055);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.032);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 40px 28px 56px;
+  }
+  .wrap { max-width: 1380px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 0 4px; }
+  .eyebrow { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-secondary); margin-bottom: 6px; }
+  h1 { font-size: clamp(26px, 3vw, 36px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; }
+  h1 span { color: var(--ink-secondary); font-weight: 600; }
+  .sub { font-size: 13.5px; color: var(--ink-secondary); max-width: 680px; margin-top: 6px; }
+  .card {
+    background: var(--surface);
+    border-radius: 24px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+  #dropzone {
+    padding: 44px 28px;
+    text-align: center;
+    cursor: pointer;
+    border: 1.5px dashed #D2D2D7;
+    transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+  }
+  #dropzone:hover, #dropzone.drag {
+    border-color: var(--blue);
+    background: var(--blue-soft);
+  }
+  .drop-title { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin-bottom: 6px; }
+  .drop-sub { font-size: 13px; color: var(--ink-secondary); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; background: var(--bg); padding: 2px 6px; border-radius: 6px; }
+  .controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 14px 22px;
+  }
+  #status { font-size: 13px; font-weight: 500; color: var(--ink-secondary); }
+  button {
+    appearance: none;
+    background: var(--blue);
+    color: #FFFFFF;
+    border: none;
+    padding: 9px 18px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.15s ease;
+  }
+  button:hover { filter: brightness(1.06); }
+  iframe {
+    width: 100%;
+    height: 1580px;
+    border: none;
+    border-radius: 24px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>RustFEP — In-Browser WebAssembly FEP Dashboard</h1>
-  <p class="sub">100% client-side Rust+WASM. Drag and drop a folder of GROMACS <code>dhdl.xvg</code> / <code>md.xvg</code> files — zero uploads, instant MBAR + Overlap Heatmap + Convergence + Optimal λ-Schedule.</p>
+  <div class="header">
+    <div>
+      <div class="eyebrow">RustFEP · WebAssembly Local Engine</div>
+      <h1>Zero-upload FEP diagnostics. <span>Right in your browser.</span></h1>
+      <p class="sub">100% client-side Rust + WebAssembly. Drop GROMACS <code>dhdl.xvg</code> / <code>md.xvg</code> files for instant machine-precision MBAR, overlap matrix, convergence audit, and Fisher–Rao optimal λ-schedule.</p>
+    </div>
+  </div>
 
-  <div id="dropzone">
-    <strong>Drop your GROMACS <code>dhdl.xvg</code> files here</strong> or click to select multiple files
+  <div id="dropzone" class="card">
+    <div class="drop-title">Drop GROMACS <code>dhdl.xvg</code> files here</div>
+    <div class="drop-sub">or click anywhere in this card to select multiple window files locally</div>
     <input id="file-input" type="file" multiple accept=".xvg" style="display:none">
   </div>
 
-  <div class="controls">
-    <span id="status">Build WASM first with: <code>cd crates/rustfep-wasm && wasm-pack build --target web --out-dir web/pkg</code></span>
+  <div class="card controls">
+    <span id="status">Build WASM first with <code>cd crates/rustfep-wasm &amp;&amp; wasm-pack build --target web --out-dir web/pkg</code></span>
     <button id="dl-btn" style="display:none">Download Self-Contained Report (.html)</button>
   </div>
 
@@ -49,9 +120,9 @@ const dlBtn = document.getElementById('dl-btn');
 
 init().then(() => {
   wasmReady = true;
-  statusEl.textContent = 'RustFEP WASM ready. Drop dhdl.xvg files to analyze locally.';
+  statusEl.textContent = 'RustFEP WebAssembly ready. Drop dhdl.xvg files to analyze locally.';
 }).catch(() => {
-  statusEl.textContent = 'WASM bundle not found at ./pkg/rustfep_wasm.js — build with wasm-pack build --target web --out-dir web/pkg';
+  statusEl.innerHTML = 'WASM bundle not found at <code>./pkg/rustfep_wasm.js</code> — build with <code>wasm-pack build --target web --out-dir web/pkg</code>';
 });
 
 dropzone.addEventListener('click', () => fileInput.click());
@@ -74,7 +145,7 @@ async function handleFiles(files) {
   lastHtml = render_report_html_wasm('Browser Session', json);
   const sched = JSON.parse(optimize_schedule_wasm(json, 0.10));
   const dt = (performance.now() - t0).toFixed(1);
-  statusEl.textContent = `Analyzed ${xvgs.length} windows in ${dt} ms! Recommended optimal K = ${sched.optimized_n_windows} windows (est. ${sched.estimated_gpu_savings_pct.toFixed(1)}% GPU savings).`;
+  statusEl.innerHTML = `Analyzed <strong>${xvgs.length} windows</strong> in <strong>${dt} ms</strong> &nbsp;·&nbsp; Optimal K = <strong>${sched.optimized_n_windows} windows</strong> (est. ${sched.estimated_gpu_savings_pct.toFixed(1)}% GPU savings)`;
   frame.srcdoc = lastHtml;
   frame.style.display = 'block';
   dlBtn.style.display = 'inline-block';
