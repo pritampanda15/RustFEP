@@ -42,6 +42,8 @@ Cross-validated via [`scripts/cross_validate_pymbar.py`](scripts/cross_validate_
 
 ## Schrödinger JACS TYK2 Head-to-Head Benchmark (Live GPU Results)
 
+![RustFEP TYK2 Benchmark & Architecture](benchmarks/tyk2/rustfep_linkedin_graphic.png)
+
 Controlled head-to-head benchmark on the 4-ligand, 5-edge double-triangle cluster (`ejm_44`, `ejm_42`, `ejm_55`, `ejm_54`; 2 closed thermodynamic cycles, `3.11 kcal/mol` experimental dynamic range) from [`schrodinger/public_binding_free_energy_benchmark`](https://github.com/schrodinger/public_binding_free_energy_benchmark) using `AMBER99SB-ILDN` + `GAFF2/AM1-BCC` + `PMX` hybrid topologies in GROMACS 2024.4 on RTX A4500 GPUs (full edge & ligand tables in [`benchmarks/tyk2/RESULTS.md`](benchmarks/tyk2/RESULTS.md)):
 
 | Method | Edge RMSE vs Exp | Ligand MLE RMSE vs Exp | Ligand Pearson $r$ | Max Cycle Closure | Total MD | Real GPU Hours | Savings vs Uniform |
