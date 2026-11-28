@@ -53,7 +53,7 @@ Controlled head-to-head benchmark on the 4-ligand, 5-edge double-triangle cluste
 | **RustFEP Closed-Loop** *(6–8 opt. win)* | **`1.13 kcal/mol`** | **`0.94 kcal/mol`** | **`0.933`** | **`0.80 kcal/mol`** | **`43.1 ns`** *(incl. pilots)* | **`12.77 h`** | **`56.9%` MD / `53.2%` GPU-h (`2.14×` faster)** |
 
 * Both thermodynamic cycles closed cleanly under `1.0 kcal/mol` (`-0.80` and **`-0.10 kcal/mol`**) via `rustfep network`.
-* Reproducible harness: [`benchmarks/tyk2/run_tyk2_benchmark.py`](benchmarks/tyk2/run_tyk2_benchmark.py).
+* Interactive Apple Bento dashboard: [`benchmarks/tyk2/dashboard.html`](benchmarks/tyk2/dashboard.html) · Reproducible harness: [`benchmarks/tyk2/run_tyk2_benchmark.py`](benchmarks/tyk2/run_tyk2_benchmark.py).
 
 ---
 

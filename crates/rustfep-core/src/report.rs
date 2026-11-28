@@ -13,7 +13,9 @@
 use crate::diagnostics::FullLegAnalysis;
 
 pub fn generate_html_report(title: &str, analysis: &FullLegAnalysis) -> String {
-    let data_json = serde_json::to_string(analysis).unwrap_or_else(|_| "{}".to_string());
+    let data_json = serde_json::to_string(analysis)
+        .unwrap_or_else(|_| "{}".to_string())
+        .replace("</", "<\\/");
     let escaped_title = title
         .replace('&', "&amp;")
         .replace('<', "&lt;")
