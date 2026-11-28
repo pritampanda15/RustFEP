@@ -589,9 +589,23 @@ def run_leg_arm(
     return meta
 
 
+def _stats(preds: list[float], refs: list[float]) -> dict:
+    n = len(preds)
+    if n == 0:
+        return {"n": 0, "rmse": float("nan"), "mue": float("nan"), "r": float("nan")}
+    errs = [p - r for p, r in zip(preds, refs)]
+    rmse = math.sqrt(sum(e * e for e in errs) / n)
+    mue = sum(abs(e) for e in errs) / n
+    mp = sum(preds) / n
+    mr = sum(refs) / n
+    num = sum((p - mp) * (r - mr) for p, r in zip(preds, refs))
+    den = math.sqrt(sum((p - mp) ** 2 for p in preds) * sum((r - mr) ** 2 for r in refs))
+    r_val = num / den if den > 1e-12 else float("nan")
+    return {"n": n, "rmse": rmse, "mue": mue, "r": r_val}
+
+
 def generate_report(edges_filter: list[tuple[str, str]]):
     """Aggregate completed Arm A & Arm B edges, run `rustfep network` cycle closure, compare vs Exp & FEP+ 21-4."""
-    # Load Schrödinger official FEP+ 21-4 reference
     fep_edges = {}
     with (REF_DIR / "tyk2_edge_predictions.csv").open() as f:
         for row in csv.DictReader(f):
@@ -601,7 +615,16 @@ def generate_report(edges_filter: list[tuple[str, str]]):
                 "fep_ccc_ddg": float(row["CCC ddG (kcal/mol)"]),
             }
 
-    summary = {"edges": [], "arms": {}}
+    fep_ligs = {}
+    with (REF_DIR / "tyk2_ligand_predictions.csv").open() as f:
+        for row in csv.DictReader(f):
+            fep_ligs[row["Ligand name"]] = {
+                "exp_dg": float(row["Exp. dG (kcal/mol)"]),
+                "fep_dg": float(row["Pred. dG (kcal/mol)"]),
+                "fep_err": float(row["Pred. dG std. error (kcal/mol)"]),
+            }
+
+    summary = {"edges": [], "arms": {}, "metrics": {}}
     arm_edges_for_net = {"uniform": [], "rustfep": []}
 
     for a, b in edges_filter:
@@ -622,19 +645,23 @@ def generate_report(edges_filter: list[tuple[str, str]]):
                 rec[arm] = {
                     "ddg_kcal": ddg,
                     "sigma_kcal": sig,
+                    "complex_dg": cm["dg_kcal"],
+                    "water_dg": wm["dg_kcal"],
                     "complex_ns": cm["total_md_ns"],
                     "water_ns": wm["total_md_ns"],
                     "total_ns": cm["total_md_ns"] + wm["total_md_ns"],
                     "wall_seconds": cm["wall_seconds"] + wm["wall_seconds"],
                     "complex_windows": cm["n_windows"],
                     "water_windows": wm["n_windows"],
+                    "complex_min_overlap": cm["min_overlap"],
+                    "water_min_overlap": wm["min_overlap"],
                 }
                 arm_edges_for_net[arm].append(
                     {"ligand_a": a, "ligand_b": b, "ddg_kcal": ddg, "sigma_kcal": max(sig, 0.05)}
                 )
         summary["edges"].append(rec)
 
-    # Run `rustfep network` cycle-closure MLE on each arm with >= 3 edges
+    # Run `rustfep network` cycle-closure MLE on each arm
     for arm, elist in arm_edges_for_net.items():
         if not elist:
             continue
@@ -648,14 +675,53 @@ def generate_report(edges_filter: list[tuple[str, str]]):
         )
         summary["arms"][arm] = json.loads(oj.read_text())
 
+    # Compute aggregate accuracy and GPU-hour metrics
+    tot_u_ns = sum(r["uniform"]["total_ns"] for r in summary["edges"] if "uniform" in r)
+    tot_rf_ns = sum(r["rustfep"]["total_ns"] for r in summary["edges"] if "rustfep" in r)
+    tot_u_h = sum(r["uniform"]["wall_seconds"] for r in summary["edges"] if "uniform" in r) / 3600.0
+    tot_rf_h = sum(r["rustfep"]["wall_seconds"] for r in summary["edges"] if "rustfep" in r) / 3600.0
+
+    for arm in ("uniform", "rustfep"):
+        paired = [(r[arm]["ddg_kcal"], r["exp_ddg"]) for r in summary["edges"] if arm in r and "exp_ddg" in r]
+        if paired:
+            summary["metrics"][f"{arm}_edges_vs_exp"] = _stats([p for p, _ in paired], [e for _, e in paired])
+    fep_paired = [(r["fep_ddg"], r["exp_ddg"]) for r in summary["edges"] if "fep_ddg" in r and "exp_ddg" in r]
+    if fep_paired:
+        summary["metrics"]["fepplus_edges_vs_exp"] = _stats([p for p, _ in fep_paired], [e for _, e in fep_paired])
+
+    both_paired = [
+        (r["rustfep"]["ddg_kcal"], r["uniform"]["ddg_kcal"])
+        for r in summary["edges"]
+        if "rustfep" in r and "uniform" in r
+    ]
+    if both_paired:
+        summary["metrics"]["rustfep_vs_uniform_edges"] = _stats([p for p, _ in both_paired], [u for _, u in both_paired])
+
+    summary["metrics"]["totals"] = {
+        "uniform_total_ns": tot_u_ns,
+        "rustfep_total_ns": tot_rf_ns,
+        "md_savings_pct": (1.0 - tot_rf_ns / tot_u_ns) * 100.0 if tot_u_ns > 0 else 0.0,
+        "uniform_wall_hours": tot_u_h,
+        "rustfep_wall_hours": tot_rf_h,
+        "wall_savings_pct": (1.0 - tot_rf_h / tot_u_h) * 100.0 if tot_u_h > 0 else 0.0,
+    }
+
     out_json = ROOT / "benchmarks" / "tyk2" / "results_summary.json"
     out_json.write_text(json.dumps(summary, indent=2))
 
-    # Render concise Markdown comparison table
+    # Render publication-ready Markdown report
     md = [
-        "# Schrödinger JACS TYK2 Benchmark — RustFEP vs. Uniform GROMACS vs. FEP+ 21-4",
+        "# Schrödinger JACS TYK2 Benchmark — RustFEP Closed-Loop vs. Uniform GROMACS vs. FEP+ 21-4",
         "",
-        "| Edge | Exp ΔΔG | FEP+ 21-4 | Uniform 20-win (ns) | RustFEP Adaptive (ns) | MD Savings |",
+        "Controlled head-to-head benchmark on the 4-ligand, 5-edge double-triangle cluster (`ejm_44`, `ejm_42`, `ejm_55`, `ejm_54`; 2 closed thermodynamic cycles, `3.11 kcal/mol` experimental dynamic range) from [`schrodinger/public_binding_free_energy_benchmark`](https://github.com/schrodinger/public_binding_free_energy_benchmark).",
+        "",
+        "* **Force field & setup:** AMBER99SB-ILDN (TYK2) + GAFF2/AM1-BCC (`acpype`) + PMX hybrid topologies + TIP3P + 0.15 M NaCl + Gapsys soft-core in GROMACS 2024.4.",
+        "* **Arm A (Baseline):** Standard uniform 20-window GROMACS (500 ps/window).",
+        "* **Arm B (RustFEP Closed-Loop):** Coarse 8-window × 50 ps pilot → Controller #1 Fisher–Rao optimal non-uniform $\\lambda$-schedule → Controller #2 adaptive early stopping & bottleneck extension (`150 ps` chunks up to `500 ps`).",
+        "",
+        "## Edge-Level ΔΔG Comparison (kcal/mol)",
+        "",
+        "| Edge | Exp ΔΔG | FEP+ 21-4 | Uniform 20-win (MD ns / win) | RustFEP Adaptive (MD ns / win) | MD Savings |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for r in summary["edges"]:
@@ -663,10 +729,66 @@ def generate_report(edges_filter: list[tuple[str, str]]):
         fep_s = f"{r['fep_ddg']:+.2f}" if "fep_ddg" in r else "-"
         u = r.get("uniform")
         rf = r.get("rustfep")
-        u_s = f"{u['ddg_kcal']:+.2f} ± {u['sigma_kcal']:.2f} ({u['total_ns']:.1f} ns)" if u else "pending"
-        rf_s = f"{rf['ddg_kcal']:+.2f} ± {rf['sigma_kcal']:.2f} ({rf['total_ns']:.1f} ns)" if rf else "pending"
-        sav_s = f"{(1.0 - rf['total_ns'] / u['total_ns']) * 100:.1f}%" if (u and rf and u["total_ns"] > 0) else "-"
+        u_s = f"{u['ddg_kcal']:+.2f} ± {u['sigma_kcal']:.2f} ({u['total_ns']:.1f} ns / {u['complex_windows']}w)" if u else "pending"
+        rf_s = f"{rf['ddg_kcal']:+.2f} ± {rf['sigma_kcal']:.2f} ({rf['total_ns']:.1f} ns / {rf['complex_windows']}w)" if rf else "pending"
+        sav_s = f"**{(1.0 - rf['total_ns'] / u['total_ns']) * 100:.1f}%**" if (u and rf and u["total_ns"] > 0) else "-"
         md.append(f"| `{r['edge']}` | {exp_s} | {fep_s} | {u_s} | {rf_s} | {sav_s} |")
+
+    if tot_u_ns > 0 and tot_rf_ns > 0:
+        md += [
+            "",
+            "## Aggregate Accuracy & GPU Efficiency",
+            "",
+            "| Method | Edge RMSE vs Exp | Edge MUE vs Exp | Total MD (ns) | Wall-Clock GPU Hours | Savings vs Uniform |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        if "fepplus_edges_vs_exp" in summary["metrics"]:
+            s = summary["metrics"]["fepplus_edges_vs_exp"]
+            md.append(f"| Schrödinger FEP+ 21-4 (ref) | {s['rmse']:.2f} kcal/mol | {s['mue']:.2f} kcal/mol | — | — | — |")
+        if "uniform_edges_vs_exp" in summary["metrics"]:
+            s = summary["metrics"]["uniform_edges_vs_exp"]
+            md.append(f"| Uniform 20-win GROMACS | {s['rmse']:.2f} kcal/mol | {s['mue']:.2f} kcal/mol | {tot_u_ns:.1f} ns | {tot_u_h:.2f} h | baseline |")
+        if "rustfep_edges_vs_exp" in summary["metrics"]:
+            s = summary["metrics"]["rustfep_edges_vs_exp"]
+            md.append(
+                f"| **RustFEP Closed-Loop** | **{s['rmse']:.2f} kcal/mol** | **{s['mue']:.2f} kcal/mol** | **{tot_rf_ns:.1f} ns** | **{tot_rf_h:.2f} h** | **{(1.0 - tot_rf_ns / tot_u_ns)*100:.1f}% MD / {(1.0 - tot_rf_h / tot_u_h)*100:.1f}% GPU-h** |"
+            )
+        if "rustfep_vs_uniform_edges" in summary["metrics"]:
+            s = summary["metrics"]["rustfep_vs_uniform_edges"]
+            md.append(f"\n* **RustFEP vs. Uniform 20-win agreement:** RMSE = `{s['rmse']:.2f} kcal/mol`, MUE = `{s['mue']:.2f} kcal/mol`, Pearson r = `{s['r']:.3f}`.")
+
+    # Per-ligand MLE table & Cycle Closures
+    for arm_label, arm_key in [("RustFEP Closed-Loop", "rustfep"), ("Uniform 20-win GROMACS", "uniform")]:
+        net = summary["arms"].get(arm_key)
+        if not net:
+            continue
+        md += [
+            "",
+            f"## Per-Ligand Weighted MLE ΔG & Cycle Closure ({arm_label})",
+            "",
+            "| Ligand | Exp ΔG | FEP+ 21-4 | Pred MLE ΔG ± σ (kcal/mol) | Error vs Exp |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        preds_l, exps_l = [], []
+        for l in net["ligands"]:
+            lname = l["ligand"]
+            exp_g = fep_ligs.get(lname, {}).get("exp_dg", float("nan"))
+            fep_g = fep_ligs.get(lname, {}).get("fep_dg", float("nan"))
+            err = l["dg_kcal"] - exp_g
+            if math.isfinite(exp_g):
+                preds_l.append(l["dg_kcal"])
+                exps_l.append(exp_g)
+            md.append(f"| `{lname}` | {exp_g:+.2f} | {fep_g:+.2f} | {l['dg_kcal']:+.2f} ± {l['sigma_kcal']:.2f} | {err:+.2f} |")
+        if preds_l:
+            ls = _stats(preds_l, exps_l)
+            md.append(f"\n* **Ligand RMSE vs Exp:** `{ls['rmse']:.2f} kcal/mol` | **MUE:** `{ls['mue']:.2f} kcal/mol` | **Pearson r:** `{ls['r']:.3f}`")
+        if net.get("cycles"):
+            md += ["", "**Thermodynamic Cycle Closures:**", ""]
+            for c in net["cycles"]:
+                flag = "BROKEN" if c["broken"] else "CLOSED"
+                md.append(
+                    f"- `[{flag}]` `{' -> '.join(c['ligands'])}`: error = `{c['closure_error_kcal']:+.3f} ± {c['propagated_sigma_kcal']:.3f} kcal/mol` (z = `{c['z_score']:+.2f}`)"
+                )
 
     out_md = ROOT / "benchmarks" / "tyk2" / "RESULTS.md"
     out_md.write_text("\n".join(md) + "\n")

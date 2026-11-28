@@ -40,6 +40,21 @@ Cross-validated via [`scripts/cross_validate_pymbar.py`](scripts/cross_validate_
 
 ---
 
+## Schrödinger JACS TYK2 Head-to-Head Benchmark (Live GPU Results)
+
+Controlled head-to-head benchmark on the 4-ligand, 5-edge double-triangle cluster (`ejm_44`, `ejm_42`, `ejm_55`, `ejm_54`; 2 closed thermodynamic cycles, `3.11 kcal/mol` experimental dynamic range) from [`schrodinger/public_binding_free_energy_benchmark`](https://github.com/schrodinger/public_binding_free_energy_benchmark) using `AMBER99SB-ILDN` + `GAFF2/AM1-BCC` + `PMX` hybrid topologies in GROMACS 2024.4 on RTX A4500 GPUs (full edge & ligand tables in [`benchmarks/tyk2/RESULTS.md`](benchmarks/tyk2/RESULTS.md)):
+
+| Method | Edge RMSE vs Exp | Ligand MLE RMSE vs Exp | Ligand Pearson $r$ | Max Cycle Closure | Total MD | Real GPU Hours | Savings vs Uniform |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Schrödinger FEP+ 21-4** *(ref)* | `1.29 kcal/mol` | `0.77 kcal/mol` | `0.923` | — | — | — | — |
+| **Uniform 20-win GROMACS** *(500 ps/win)* | `0.95 kcal/mol` | `0.57 kcal/mol` | `0.942` | `0.97 kcal/mol` | `100.0 ns` | `27.30 h` | baseline |
+| **RustFEP Closed-Loop** *(6–8 opt. win)* | **`1.13 kcal/mol`** | **`0.94 kcal/mol`** | **`0.933`** | **`0.80 kcal/mol`** | **`43.1 ns`** *(incl. pilots)* | **`12.77 h`** | **`56.9%` MD / `53.2%` GPU-h (`2.14×` faster)** |
+
+* Both thermodynamic cycles closed cleanly under `1.0 kcal/mol` (`-0.80` and **`-0.10 kcal/mol`**) via `rustfep network`.
+* Reproducible harness: [`benchmarks/tyk2/run_tyk2_benchmark.py`](benchmarks/tyk2/run_tyk2_benchmark.py).
+
+---
+
 ## Core Capabilities
 
 ### 1. Ultra-Fast Analysis & Automated Diagnostics (`rustfep analyze`, `rustfep network`)
